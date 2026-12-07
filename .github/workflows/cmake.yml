@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Set up MinGW
-        uses: egor-tensin/setup-mingw@5ddc68398c7715a730cf08f8e63b1f27f15d4861
+        uses: egor-tensin/setup-mingw@07ca04227804dd2a59a99651c66482c8b31ab389
         with:
           platform: x64
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
