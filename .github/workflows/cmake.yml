@@ -295,7 +295,9 @@ jobs:
             '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' -DUSE_OUR_OWN_MD5=ON \
             -DCMAKE_EXE_LINKER_FLAGS=-liconv -DCMAKE_INSTALL_PREFIX="${prefix}"
           cmake --build "${src}/unshield-build" --target install
-          lipo -verify_arch arm64 x86_64 "${prefix}"/lib/*.dylib
+          for lib in "${prefix}"/lib/*.dylib; do
+            lipo "${lib}" -verify_arch arm64 x86_64
+          done
           echo "PKG_CONFIG_PATH=${prefix}/lib/pkgconfig" >> "${GITHUB_ENV}"
           echo "DEPS_PREFIX=${prefix}" >> "${GITHUB_ENV}"
       - env:
@@ -313,7 +315,7 @@ jobs:
           count=0
           while IFS= read -r -d '' file; do
             if file -b "${file}" | grep -q '^Mach-O'; then
-              lipo -verify_arch arm64 x86_64 "${file}"
+              lipo "${file}" -verify_arch arm64 x86_64
               count=$((count + 1))
             fi
           done < <(find build/prefix -type f -print0)
