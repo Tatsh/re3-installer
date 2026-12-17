@@ -11,6 +11,7 @@ bsky
 buildsystems
 cdda
 cdio
+cflags
 choco
 clangarm
 cmocka
@@ -79,6 +80,7 @@ iwyu
 jinja
 jsonnet
 jsonschema
+ldflags
 libcdio
 libcmocka
 libcrypto
@@ -92,7 +94,9 @@ libstdc
 libunshield
 libwinpthread
 libz
+liconv
 linuxdeploy
+lipo
 makensis
 mktemp
 mmnn
@@ -104,6 +108,7 @@ msvcrtd
 msys
 msystem
 mypy
+ncpu
 noconfirmation
 noconfirmmkdir
 noerrorui

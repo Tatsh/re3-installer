@@ -265,21 +265,63 @@ jobs:
       attestations: write
       contents: write
       id-token: write
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: install deps
-        run: brew install unshield libcdio
+      # Homebrew bottles on the Arm64 runner have arm64 only, so the dependencies are built from
+      # the sources of the current Homebrew formulae for both architectures.
+      - name: Build universal dependencies
+        run: |
+          prefix="${RUNNER_TEMP}/deps"
+          src="${RUNNER_TEMP}/src"
+          mkdir -p "${src}"
+          fetch() {
+            local url
+            url=$(curl -fsSL "https://formulae.brew.sh/api/formula/$1.json" | jq -r .urls.stable.url)
+            curl -fsSL "${url}" | tar -xz -C "${src}"
+          }
+          export MACOSX_DEPLOYMENT_TARGET=11.0
+          fetch libcdio
+          (
+            cd "${src}"/libcdio-*/ &&
+              ./configure --prefix="${prefix}" --disable-dependency-tracking \
+                CFLAGS='-arch arm64 -arch x86_64 -O2' LDFLAGS='-arch arm64 -arch x86_64' &&
+              make -j"$(sysctl -n hw.ncpu)" install
+          )
+          fetch unshield
+          cmake -S "${src}"/unshield-*/ -B "${src}/unshield-build" -DCMAKE_BUILD_TYPE=Release \
+            '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' -DUSE_OUR_OWN_MD5=ON \
+            -DCMAKE_EXE_LINKER_FLAGS=-liconv -DCMAKE_INSTALL_PREFIX="${prefix}"
+          cmake --build "${src}/unshield-build" --target install
+          lipo -verify_arch arm64 x86_64 "${prefix}"/lib/*.dylib
+          echo "PKG_CONFIG_PATH=${prefix}/lib/pkgconfig" >> "${GITHUB_ENV}"
+          echo "DEPS_PREFIX=${prefix}" >> "${GITHUB_ENV}"
       - env:
           BUILD_TYPE: '${{ matrix.build-type }}'
         run: |
           cmake -S . -B build -DCMAKE_VERBOSE_MAKEFILE=ON \
             -DCMAKE_BUILD_TYPE="${BUILD_TYPE}" \
+            '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' -DCPACK_SYSTEM_NAME=Darwin-universal \
+            -DCMAKE_PREFIX_PATH="${DEPS_PREFIX}" \
             -DCMAKE_INSTALL_PREFIX="${GITHUB_WORKSPACE}"/build/prefix
           cmake --build build --config "${BUILD_TYPE}" --verbose
           cmake --install "${GITHUB_WORKSPACE}"/build --config "${BUILD_TYPE}" --verbose
+      - name: Verify universal binaries
+        run: |
+          count=0
+          while IFS= read -r -d '' file; do
+            if file -b "${file}" | grep -q '^Mach-O'; then
+              lipo -verify_arch arm64 x86_64 "${file}"
+              count=$((count + 1))
+            fi
+          done < <(find build/prefix -type f -print0)
+          if [[ ${count} -eq 0 ]]; then
+            echo '::error::No Mach-O files were installed.'
+            exit 1
+          fi
+          echo "${count} Mach-O files are universal."
       - env:
           BUILD_TYPE: '${{ matrix.build-type }}'
         name: Package
@@ -290,7 +332,7 @@ jobs:
         uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         with:
           if-no-files-found: error
-          name: re3-installer-${{ matrix.build-type }}-${{ matrix.os }}
+          name: re3-installer-${{ matrix.build-type }}-macos-universal
           path: |
             ${{github.workspace}}/re3-installer-*.zip
       - name: Attest
@@ -318,7 +360,6 @@ jobs:
       fail-fast: false
       matrix:
         build-type: [Debug, Release]
-        os: [macos-15-intel, macos-latest]
   build-msys:
     name: 'Build (MSYS2)'
     permissions:
