@@ -296,6 +296,7 @@ jobs:
             -DCMAKE_EXE_LINKER_FLAGS=-liconv -DCMAKE_INSTALL_PREFIX="${prefix}"
           cmake --build "${src}/unshield-build" --target install
           for lib in "${prefix}"/lib/*.dylib; do
+            echo "${lib}: $(lipo -archs "${lib}")"
             lipo "${lib}" -verify_arch arm64 x86_64
           done
           echo "PKG_CONFIG_PATH=${prefix}/lib/pkgconfig" >> "${GITHUB_ENV}"
@@ -315,6 +316,7 @@ jobs:
           count=0
           while IFS= read -r -d '' file; do
             if file -b "${file}" | grep -q '^Mach-O'; then
+              echo "${file}: $(lipo -archs "${file}")"
               lipo "${file}" -verify_arch arm64 x86_64
               count=$((count + 1))
             fi

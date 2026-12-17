@@ -3,6 +3,7 @@ aclocal
 anim
 appdir
 appimage
+archs
 argn
 asan
 autotools
